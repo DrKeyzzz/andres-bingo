@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Tinsel Bar Bingo</title>
+<style>
+  :root {
+    --red: #7a1420; --red-deep: #4a0a12; --green: #1f4a2c; --green-deep: #10291a;
+    --gold: #e8c46a; --gold-soft: #f3dc9a; --cream: #fdf6e6; --ink: #1d3a24;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; overflow: hidden; }
+  body {
+    font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+    color: var(--cream);
+    background:
+      radial-gradient(circle at 15% 10%, rgba(232,196,106,.18), transparent 35%),
+      radial-gradient(circle at 85% 90%, rgba(232,196,106,.12), transparent 40%),
+      repeating-linear-gradient(45deg, rgba(255,255,255,.025) 0 6px, transparent 6px 12px),
+      linear-gradient(160deg, var(--red-deep), var(--red) 45%, var(--green-deep));
+    display: grid;
+    grid-template-rows: auto 1fr auto;
+    user-select: none; -webkit-user-select: none;
+  }
+  /* knit-sweater stripe */
+  .knit {
+    height: 1.4vh;
+    background:
+      linear-gradient(135deg, var(--cream) 25%, transparent 25%) 0 0 / 2.8vh 2.8vh,
+      linear-gradient(225deg, var(--cream) 25%, transparent 25%) 0 0 / 2.8vh 2.8vh,
+      var(--green);
+  }
+  header { text-align: center; padding: 1.2vh 2vw 1vh; }
+  header .venue { color: var(--gold); font-weight: 700; letter-spacing: .3em; font-size: 1.6vh; }
+  header h1 {
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 5.6vh; letter-spacing: .06em; line-height: 1.05;
+    color: var(--cream); text-shadow: 0 .3vh 0 rgba(0,0,0,.4), 0 0 2vh rgba(232,196,106,.35);
+  }
+  header .tag { color: var(--gold-soft); font-size: 1.5vh; letter-spacing: .2em; }
+
+  main { display: grid; grid-template-columns: 34% 1fr; gap: 1.6vw; padding: 1.2vh 1.6vw; min-height: 0; }
+
+  /* left: now calling */
+  .now {
+    display: flex; flex-direction: column; min-height: 0;
+    background: rgba(0,0,0,.28); border: .3vh solid var(--gold); border-radius: 2vh;
+    padding: 2vh 1.6vw; box-shadow: inset 0 0 4vh rgba(232,196,106,.12);
+  }
+  .label { color: var(--gold); font-weight: 800; letter-spacing: .25em; font-size: 1.9vh; text-transform: uppercase; }
+  #current {
+    flex: 1.4; display: flex; align-items: center; justify-content: center; text-align: center;
+    font-family: Georgia, "Times New Roman", serif; font-weight: 700;
+    font-size: 9vh; line-height: 1.05; color: #fff;
+    text-shadow: 0 0 3vh rgba(232,196,106,.6), 0 .4vh 0 rgba(0,0,0,.5);
+    padding: 1vh 0;
+  }
+  #current.empty { font-size: 4vh; color: var(--gold-soft); font-style: italic; text-shadow: none; }
+  #current.pop { animation: pop .6s ease-out; }
+  @keyframes pop { 0% { transform: scale(.6); opacity: 0; } 60% { transform: scale(1.08); opacity: 1; } 100% { transform: scale(1); } }
+  .count { text-align: center; font-size: 2.6vh; color: var(--gold-soft); margin-bottom: 1.4vh; }
+  .count b { color: #fff; font-size: 3.4vh; }
+  #recent { list-style: none; display: flex; flex-direction: column; gap: .8vh; flex: 1; min-height: 0; overflow: hidden; }
+  #recent li {
+    background: rgba(253,246,230,.12); border-left: .6vh solid var(--gold);
+    border-radius: .8vh; padding: .9vh 1vw; font-size: 2.8vh; font-weight: 600;
+  }
+  #recent li:nth-child(n+2) { opacity: .85; }
+  #recent li:nth-child(n+4) { opacity: .6; }
+
+  /* right: board */
+  .board {
+    display: grid; grid-template-columns: repeat(8, 1fr); grid-template-rows: repeat(6, 1fr);
+    gap: .9vh; min-height: 0;
+  }
+  .tile {
+    display: flex; align-items: center; justify-content: center; text-align: center;
+    background: rgba(10,30,18,.55); color: rgba(253,246,230,.8); border-radius: 1.2vh;
+    border: .15vh solid rgba(232,196,106,.35);
+    font-weight: 700; font-size: 2.15vh; line-height: 1.12; padding: .4vh .4vw;
+    box-shadow: 0 .3vh 0 rgba(0,0,0,.35); cursor: pointer;
+    transition: transform .12s, background .3s, color .3s;
+  }
+  .tile:active { transform: scale(.95); }
+  .tile.called {
+    background: linear-gradient(160deg, var(--gold-soft), var(--gold));
+    color: var(--red-deep); opacity: 1;
+    box-shadow: 0 0 1.6vh rgba(232,196,106,.8), 0 .3vh 0 rgba(0,0,0,.35);
+  }
+  .tile.latest { background: linear-gradient(160deg, #fff, var(--gold-soft)); color: var(--red); outline: .45vh solid #fff; }
+
+  footer { display: flex; justify-content: center; gap: 1.2vw; padding: .8vh 1.6vw 1.2vh; }
+  footer button {
+    font: inherit; font-weight: 800; letter-spacing: .08em; font-size: 1.8vh;
+    border: .25vh solid var(--gold); border-radius: 99px; padding: 1vh 2.2vw; cursor: pointer;
+    background: rgba(0,0,0,.35); color: var(--gold-soft);
+  }
+  footer button.primary { background: var(--gold); color: var(--red-deep); }
+  footer button:active { transform: scale(.95); }
+  footer button:disabled { opacity: .35; }
+
+  /* overlays */
+  .overlay {
+    position: fixed; inset: 0; display: none; align-items: center; justify-content: center; flex-direction: column;
+    background: rgba(20,4,8,.82); z-index: 10; text-align: center; gap: 3vh;
+  }
+  .overlay.show { display: flex; }
+  #bingoFlash h2 {
+    font-family: Georgia, serif; font-size: 22vh; color: var(--gold);
+    text-shadow: 0 0 5vh rgba(232,196,106,.9), 0 1vh 0 var(--red-deep);
+    animation: bounce 1s infinite alternate ease-in-out;
+  }
+  #bingoFlash p { font-size: 4vh; color: var(--cream); letter-spacing: .2em; }
+  @keyframes bounce { from { transform: scale(1) rotate(-2deg); } to { transform: scale(1.08) rotate(2deg); } }
+  .dialog { background: var(--cream); color: var(--ink); border-radius: 2vh; padding: 4vh 4vw; border: .5vh solid var(--gold); }
+  .dialog p { font-size: 3vh; font-weight: 700; margin-bottom: 3vh; }
+  .dialog .row { display: flex; gap: 2vw; justify-content: center; }
+  .dialog button { font: inherit; font-weight: 800; font-size: 2.4vh; padding: 1.4vh 3vw; border-radius: 99px; border: none; cursor: pointer; }
+  .dialog .yes { background: var(--red); color: #fff; }
+  .dialog .no { background: #ddd; color: #333; }
+
+  /* iPad held upright: stack the caller panel above the board */
+  @media (orientation: portrait) {
+    main { grid-template-columns: 1fr; grid-template-rows: 30% 1fr; }
+    .now { padding: 1.4vh 3vw; }
+    #current { font-size: 6vh; flex: 1; }
+    #recent { flex-direction: row; flex-wrap: wrap; flex: none; min-height: 3.4vh; }
+    main { grid-template-rows: 32% 1fr; }
+    #recent li { font-size: 1.8vh; padding: .6vh 2vw; }
+    .count { margin-bottom: .6vh; }
+    .board { grid-template-columns: repeat(6, 1fr); grid-template-rows: repeat(8, 1fr); }
+    .tile { font-size: 1.7vh; }
+    header h1 { font-size: 4.4vh; }
+    footer button { font-size: 1.6vh; padding: 1vh 3vw; }
+  }
+
+  .snow { position: fixed; inset: 0; pointer-events: none; z-index: 0; }
+  header, main, footer, .knit { position: relative; z-index: 1; }
+</style>
+</head>
+<body>
+  <canvas class="snow" id="snow"></canvas>
+
+  <div>
+    <div class="knit"></div>
+    <header>
+      <div class="venue">ANDRE'S &nbsp;|&nbsp; WINE BAR &amp; GRILL</div>
+      <h1>TINSEL BAR BINGO</h1>
+      <div class="tag">HOLIDAY POP-UP • EAT, DRINK &amp; BE MERRY!</div>
+    </header>
+  </div>
+
+  <main>
+    <section class="now">
+      <div class="label">Now calling</div>
+      <div id="current" class="empty">Get your cards ready!</div>
+      <div class="count"><b id="nCalled">0</b> of <span id="nTotal">48</span> called</div>
+      <div class="label" style="margin-bottom:1vh">Recently called</div>
+      <ul id="recent"></ul>
+    </section>
+    <section class="board" id="board"></section>
+  </main>
+
+  <footer>
+    <button class="primary" id="drawBtn">🎁 Draw for me</button>
+    <button id="undoBtn">↩ Undo</button>
+    <button id="bingoBtn">⭐ BINGO!</button>
+    <button id="newBtn">New game</button>
+  </footer>
+  <div class="knit"></div>
+
+  <div class="overlay" id="bingoFlash">
+    <h2>BINGO!</h2>
+    <p>CHECKING THE CARD… 🎄</p>
+  </div>
+
+  <div class="overlay" id="confirm">
+    <div class="dialog">
+      <p id="confirmText"></p>
+      <div class="row"><button class="yes" id="confirmYes">Yes</button><button class="no" id="confirmNo">Cancel</button></div>
+    </div>
+  </div>
+
+<script>
+// The 48 words on the Tinsel Bar Bingo cards (from the card PDF), A to Z so players can scan.
+const WORDS = [
+  "Advent Calendar","Angel","Candy Cane","Caroling","Chimney","Christmas Cookies","Christmas Eve","Christmas Lights",
+  "Christmas Morning","Christmas Tree","Eggnog","Elf","Festive Sweater","Fireplace","Gingerbread","Gingerbread House",
+  "Holiday Music","Holly","Hot Cocoa","Ice Skates","Jingle Bells","Milk and Cookies","Mistletoe","Mrs. Claus",
+  "North Pole","Nutcracker","Ornaments","Peppermint","Poinsettia","Presents","Reindeer","Ribbon",
+  "Rudolph","Santa Claus","Scarf","Silent Night","Sledding","Sleigh","Snow Globe","Snowflake",
+  "Snowman","Star","Stocking","Tinsel","Toy Train","Winter Mittens","Wrapping Paper","Wreath"
+];
+const KEY = "tinselBingo.called.v1";
+let called = [];
+try { called = JSON.parse(localStorage.getItem(KEY)) || []; } catch (e) { called = []; }
+called = called.filter(w => WORDS.includes(w));
+
+const $ = id => document.getElementById(id);
+const board = $("board");
+const tiles = {};
+WORDS.forEach(w => {
+  const t = document.createElement("div");
+  t.className = "tile"; t.textContent = w;
+  t.addEventListener("click", () => tap(w));
+  board.appendChild(t); tiles[w] = t;
+});
+$("nTotal").textContent = WORDS.length;
+
+function save() { try { localStorage.setItem(KEY, JSON.stringify(called)); } catch (e) {} }
+
+function render(animate) {
+  const last = called[called.length - 1];
+  WORDS.forEach(w => {
+    tiles[w].classList.toggle("called", called.includes(w));
+    tiles[w].classList.toggle("latest", w === last);
+  });
+  const cur = $("current");
+  if (last) { cur.textContent = last; cur.classList.remove("empty"); }
+  else { cur.textContent = "Get your cards ready!"; cur.classList.add("empty"); }
+  if (animate) { cur.classList.remove("pop"); void cur.offsetWidth; cur.classList.add("pop"); }
+  $("nCalled").textContent = called.length;
+  $("recent").innerHTML = called.slice(0, -1).slice(-5).reverse().map(w => `<li>${w}</li>`).join("");
+  $("undoBtn").disabled = called.length === 0;
+  $("drawBtn").disabled = called.length === WORDS.length;
+}
+
+function call(w) { called.push(w); save(); render(true); }
+
+function tap(w) {
+  if (!called.includes(w)) return call(w);
+  ask(`Un-call “${w}”?`, () => { called = called.filter(x => x !== w); save(); render(false); });
+}
+
+function ask(text, onYes) {
+  $("confirmText").textContent = text;
+  $("confirm").classList.add("show");
+  $("confirmYes").onclick = () => { $("confirm").classList.remove("show"); onYes(); };
+  $("confirmNo").onclick = () => $("confirm").classList.remove("show");
+}
+
+$("drawBtn").onclick = () => {
+  const left = WORDS.filter(w => !called.includes(w));
+  if (left.length) call(left[Math.floor(Math.random() * left.length)]);
+};
+$("undoBtn").onclick = () => {
+  if (!called.length) return;
+  ask(`Undo “${called[called.length - 1]}”?`, () => { called.pop(); save(); render(false); });
+};
+$("newBtn").onclick = () => ask("Start a new game? This clears the board.", () => { called = []; save(); render(false); });
+$("bingoBtn").onclick = () => $("bingoFlash").classList.add("show");
+$("bingoFlash").onclick = () => $("bingoFlash").classList.remove("show");
+
+render(false);
+
+// gentle snowfall
+const cv = $("snow"), cx = cv.getContext("2d");
+let flakes = [];
+function size() {
+  cv.width = innerWidth; cv.height = innerHeight;
+  flakes = Array.from({ length: 70 }, () => ({ x: Math.random() * cv.width, y: Math.random() * cv.height, r: 1 + Math.random() * 2.5, s: .3 + Math.random() * .8, d: Math.random() * 6 }));
+}
+function snow() {
+  cx.clearRect(0, 0, cv.width, cv.height);
+  cx.fillStyle = "rgba(255,255,255,.7)";
+  for (const f of flakes) {
+    f.y += f.s; f.d += .01; f.x += Math.sin(f.d) * .4;
+    if (f.y > cv.height) { f.y = -5; f.x = Math.random() * cv.width; }
+    cx.beginPath(); cx.arc(f.x, f.y, f.r, 0, 7); cx.fill();
+  }
+  requestAnimationFrame(snow);
+}
+addEventListener("resize", size); size(); snow();
+</script>
+</body>
+</html>
