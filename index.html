@@ -100,6 +100,11 @@
   footer button.primary { background: var(--gold); color: var(--red-deep); }
   footer button:active { transform: scale(.95); }
   footer button:disabled { opacity: .35; }
+  footer button.off { opacity: .5; text-decoration: line-through; }
+  footer select {
+    font: inherit; font-size: 1.5vh; max-width: 14vw; border-radius: 99px; padding: .6vh 1vw;
+    background: rgba(0,0,0,.35); color: var(--gold-soft); border: .2vh solid rgba(232,196,106,.5);
+  }
 
   /* overlays */
   .overlay {
@@ -133,7 +138,9 @@
     .board { grid-template-columns: repeat(6, 1fr); grid-template-rows: repeat(8, 1fr); }
     .tile { font-size: 1.7vh; }
     header h1 { font-size: 4.4vh; }
-    footer button { font-size: 1.6vh; padding: 1vh 3vw; }
+    footer { flex-wrap: wrap; gap: .8vh 2vw; }
+    footer button { font-size: 1.6vh; padding: 1vh 3vw; white-space: nowrap; }
+    footer select { max-width: 30vw; font-size: 1.5vh; }
   }
 
   .snow { position: fixed; inset: 0; pointer-events: none; z-index: 0; }
@@ -168,6 +175,8 @@
     <button id="undoBtn">↩ Undo</button>
     <button id="bingoBtn">⭐ BINGO!</button>
     <button id="newBtn">New game</button>
+    <button id="voiceBtn">🎅 Santa voice: On</button>
+    <select id="voicePick" title="Pick the voice"></select>
   </footer>
   <div class="knit"></div>
 
@@ -227,7 +236,66 @@ function render(animate) {
   $("drawBtn").disabled = called.length === WORDS.length;
 }
 
-function call(w) { called.push(w); save(); render(true); }
+function call(w) { called.push(w); save(); render(true); announce(w); }
+
+// ---- Santa voice (the device's built-in speech; works offline) ----
+const synth = window.speechSynthesis;
+const VKEY = "tinselBingo.voice.v1";
+const store = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} } };
+let voiceOn = store.get(VKEY + ".on") !== "off";
+let voices = [];
+// Deep, warm English voices to try first, in order; falls back to any English voice.
+const PREFERRED = ["Ralph", "Fred", "Daniel", "Arthur", "Gordon", "Aaron", "Alex", "Rocko", "Reed",
+  "Google UK English Male", "Microsoft Guy", "Microsoft David"];
+const INTROS = ["Ho ho ho!", "Ho ho ho! Next up,", "Ho ho!", "Ho ho ho! Check your cards for", "Ho ho ho! Here comes"];
+
+function loadVoices() {
+  if (!synth) return;
+  voices = synth.getVoices().filter(v => /^en/i.test(v.lang));
+  const pick = $("voicePick");
+  if (!voices.length) { pick.style.display = "none"; return; }
+  pick.style.display = "";
+  const saved = store.get(VKEY + ".name");
+  let chosen = voices.find(v => v.name === saved);
+  if (!chosen) for (const p of PREFERRED) { chosen = voices.find(v => v.name.startsWith(p)); if (chosen) break; }
+  if (!chosen) chosen = voices[0];
+  pick.innerHTML = voices.map(v => `<option${v === chosen ? " selected" : ""}>${v.name}</option>`).join("");
+}
+function currentVoice() { return voices.find(v => v.name === $("voicePick").value); }
+
+function say(text, opts = {}) {
+  if (!synth || !voiceOn) return;
+  const u = new SpeechSynthesisUtterance(text);
+  const v = currentVoice(); if (v) { u.voice = v; u.lang = v.lang; }
+  u.pitch = opts.pitch ?? 0.45;   // low and jolly
+  u.rate = opts.rate ?? 0.82;     // slow, like a storyteller
+  u.volume = 1;
+  synth.speak(u);
+}
+function announce(w) {
+  if (!synth || !voiceOn) return;
+  synth.cancel();
+  say(`${INTROS[Math.floor(Math.random() * INTROS.length)]} ${w}!`);
+  say(w, { rate: 0.75 });          // callers say it twice
+}
+
+function paintVoiceBtn() {
+  $("voiceBtn").textContent = voiceOn ? "🎅 Santa voice: On" : "🎅 Santa voice: Off";
+  $("voiceBtn").classList.toggle("off", !voiceOn);
+}
+$("voiceBtn").onclick = () => {
+  voiceOn = !voiceOn;
+  store.set(VKEY + ".on", voiceOn ? "on" : "off");
+  paintVoiceBtn();
+  if (voiceOn) say("Ho ho ho! Merry Christmas!"); else if (synth) synth.cancel();
+};
+$("voicePick").onchange = () => {
+  store.set(VKEY + ".name", $("voicePick").value);
+  synth.cancel(); say("Ho ho ho! Merry Christmas!");
+};
+if (synth) { loadVoices(); synth.onvoiceschanged = loadVoices; }
+else { $("voiceBtn").style.display = "none"; $("voicePick").style.display = "none"; }
+paintVoiceBtn();
 
 function tap(w) {
   if (!called.includes(w)) return call(w);
@@ -250,7 +318,11 @@ $("undoBtn").onclick = () => {
   ask(`Undo “${called[called.length - 1]}”?`, () => { called.pop(); save(); render(false); });
 };
 $("newBtn").onclick = () => ask("Start a new game? This clears the board.", () => { called = []; save(); render(false); });
-$("bingoBtn").onclick = () => $("bingoFlash").classList.add("show");
+$("bingoBtn").onclick = () => {
+  $("bingoFlash").classList.add("show");
+  if (synth) synth.cancel();
+  say("Ho ho ho! We have a BINGO! Let's check that card!", { rate: 0.9 });
+};
 $("bingoFlash").onclick = () => $("bingoFlash").classList.remove("show");
 
 render(false);
