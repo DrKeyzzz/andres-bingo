@@ -242,7 +242,7 @@ function call(w) { called.push(w); save(); render(true); announce(w); }
 const synth = window.speechSynthesis;
 const VKEY = "tinselBingo.voice.v1";
 const store = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} } };
-let voiceOn = store.get(VKEY + ".on") !== "off";
+let voiceOn = store.get(VKEY + ".on") === "on";
 let voices = [];
 // Deep, warm English voices to try first, in order; falls back to any English voice.
 const PREFERRED = ["Ralph", "Fred", "Daniel", "Arthur", "Gordon", "Aaron", "Alex", "Rocko", "Reed",
