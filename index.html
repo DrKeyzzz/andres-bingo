@@ -143,6 +143,15 @@
     footer select { max-width: 30vw; font-size: 1.5vh; }
   }
 
+  #live { position: absolute; top: 1.6vh; right: 1.6vw; font-size: 1.5vh; font-weight: 700; color: var(--gold-soft); letter-spacing: .05em; }
+  #live:empty { display: none; }
+  #live[data-state="ok"] { color: #8fe3a0; }
+  #live[data-state="retry"], #live[data-state="bad"] { color: #ffb3a8; }
+  .watch footer { display: none; }
+  .watch .tile { cursor: default; }
+  .watch .tile:active { transform: none; }
+  .watch header { position: relative; }
+
   .snow { position: fixed; inset: 0; pointer-events: none; z-index: 0; }
   header, main, footer, .knit { position: relative; z-index: 1; }
 </style>
@@ -156,6 +165,7 @@
       <div class="venue">ANDRE'S &nbsp;|&nbsp; WINE BAR &amp; GRILL</div>
       <h1>TINSEL BAR BINGO</h1>
       <div class="tag">HOLIDAY POP-UP • EAT, DRINK &amp; BE MERRY!</div>
+      <div id="live"></div>
     </header>
   </div>
 
@@ -201,9 +211,19 @@ const WORDS = [
   "Rudolph","Santa Claus","Scarf","Silent Night","Sledding","Sleigh","Snow Globe","Snowflake",
   "Snowman","Star","Stocking","Tinsel","Toy Train","Winter Mittens","Wrapping Paper","Wreath"
 ];
+// ---- Live link to guests' phones (Firebase Realtime Database, plain REST, no library) ----
+const DB_URL = "https://andres-bingo-default-rtdb.firebaseio.com";
+const WATCH = new URLSearchParams(location.search).has("watch");   // guests open ...?watch from the QR code
+const LKEY = "tinselBingo.linkKey.v1";
+// The caller iPad is linked once by opening the page with #key=... ; the key is kept on that iPad only.
+const hashKey = (location.hash.match(/key=([A-Za-z0-9_-]+)/) || [])[1];
+if (hashKey) { try { localStorage.setItem(LKEY, hashKey); } catch (e) {} history.replaceState(null, "", location.pathname + location.search); }
+let linkKey = null; try { linkKey = localStorage.getItem(LKEY); } catch (e) {}
+if (WATCH) document.documentElement.classList.add("watch");
+
 const KEY = "tinselBingo.called.v1";
 let called = [];
-try { called = JSON.parse(localStorage.getItem(KEY)) || []; } catch (e) { called = []; }
+if (!WATCH) { try { called = JSON.parse(localStorage.getItem(KEY)) || []; } catch (e) { called = []; } }
 called = called.filter(w => WORDS.includes(w));
 
 const $ = id => document.getElementById(id);
@@ -217,7 +237,25 @@ WORDS.forEach(w => {
 });
 $("nTotal").textContent = WORDS.length;
 
-function save() { try { localStorage.setItem(KEY, JSON.stringify(called)); } catch (e) {} }
+function save() { try { localStorage.setItem(KEY, JSON.stringify(called)); } catch (e) {} publish(); }
+
+let pubTimer = null;
+function publish() {
+  if (WATCH || !DB_URL || !linkKey) return;
+  clearTimeout(pubTimer);
+  const body = JSON.stringify({ called, k: linkKey, at: { ".sv": "timestamp" } });
+  fetch(DB_URL + "/board.json", { method: "PUT", body })
+    .then(r => { setLive(r.ok ? "ok" : "bad"); if (!r.ok) pubTimer = setTimeout(publish, 5000); })
+    .catch(() => { setLive("retry"); pubTimer = setTimeout(publish, 5000); });   // wifi blip: keep trying
+}
+
+function setLive(state) {
+  const el = $("live"); if (!el) return;
+  const text = WATCH
+    ? { ok: "● Live", retry: "● Reconnecting…", bad: "● Not live yet" }
+    : { ok: "📡 Phones linked", retry: "📡 Phones: retrying…", bad: "📡 Phones: link failed", off: "" };
+  el.textContent = text[state] || ""; el.dataset.state = state;
+}
 
 function render(animate) {
   const last = called[called.length - 1];
@@ -240,7 +278,7 @@ function call(w) { called.push(w); save(); render(true); announce(w); }
 // ---- Santa voice: recorded clips in audio/ (one per word, plus bingo and new game) ----
 const VKEY = "tinselBingo.santa.v2";
 const store = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} } };
-let voiceOn = store.get(VKEY) !== "off";
+let voiceOn = !WATCH && store.get(VKEY) !== "off";
 const slug = w => w.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 const clips = {};
 function clip(name) {
@@ -252,7 +290,7 @@ function clip(name) {
   }
   return clips[name];
 }
-[...WORDS.map(slug), "bingo", "new-game"].forEach(clip);   // load them all up front
+if (!WATCH) [...WORDS.map(slug), "bingo", "new-game"].forEach(clip);   // load them all up front
 let playing = null;
 function play(name) {
   if (!voiceOn) return;
@@ -277,6 +315,7 @@ $("voiceBtn").onclick = () => {
 paintVoiceBtn();
 
 function tap(w) {
+  if (WATCH) return;
   if (!called.includes(w)) return call(w);
   ask(`Un-call “${w}”?`, () => { called = called.filter(x => x !== w); save(); render(false); });
 }
@@ -304,6 +343,33 @@ $("bingoBtn").onclick = () => {
 $("bingoFlash").onclick = () => $("bingoFlash").classList.remove("show");
 
 render(false);
+
+function follow() {
+  if (!DB_URL) { setLive("bad"); return; }
+  let cache = null;
+  const es = new EventSource(DB_URL + "/board/called.json");
+  const apply = (path, data, merge) => {
+    const parts = path.split("/").filter(Boolean);
+    if (!parts.length) { cache = merge ? Object.assign(cache || {}, data) : data; return; }
+    if (cache === null || typeof cache !== "object") cache = {};
+    let o = cache; parts.slice(0, -1).forEach(p => { o = o[p] = (o[p] && typeof o[p] === "object") ? o[p] : {}; });
+    const last = parts[parts.length - 1];
+    if (merge) o[last] = Object.assign(o[last] || {}, data); else if (data === null) delete o[last]; else o[last] = data;
+  };
+  const show = () => {
+    const list = Array.isArray(cache) ? cache : cache ? Object.keys(cache).sort((a, b) => a - b).map(k => cache[k]) : [];
+    const next = list.filter(w => WORDS.includes(w));
+    const changed = next[next.length - 1] !== called[called.length - 1];
+    called = next; render(changed);
+  };
+  es.addEventListener("put", e => { const m = JSON.parse(e.data); apply(m.path, m.data, false); show(); setLive("ok"); });
+  es.addEventListener("patch", e => { const m = JSON.parse(e.data); apply(m.path, m.data, true); show(); setLive("ok"); });
+  es.onopen = () => setLive("ok");
+  es.onerror = () => setLive("retry");   // the browser reconnects by itself
+}
+if (WATCH) follow();
+else setLive(DB_URL && linkKey ? "ok" : "off");
+if (!WATCH && DB_URL && linkKey) publish();
 
 // gentle snowfall
 const cv = $("snow"), cx = cv.getContext("2d");
