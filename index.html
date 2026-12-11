@@ -172,7 +172,8 @@
   #live:empty { display: none; }
   #live[data-state="ok"] { color: #8fe3a0; }
   #live[data-state="retry"], #live[data-state="bad"] { color: #ffb3a8; }
-  .watch footer { display: none; }
+  .watch footer > :not(#voiceBtn) { display: none; }   /* guests only get the Hear Santa button */
+  .watch footer button.off { text-decoration: none; opacity: .85; }
   .watch .tile { cursor: default; }
   .watch .tile:active { transform: none; }
   .watch header { position: relative; }
@@ -303,7 +304,11 @@ function call(w) { called.push(w); save(); render(true); announce(w); }
 // ---- Santa voice: recorded clips in audio/ (one per word, plus bingo and new game) ----
 const VKEY = "tinselBingo.santa.v2";
 const store = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} } };
-let voiceOn = !WATCH && store.get(VKEY) !== "off";
+// Guests' phones: Santa is OFF every visit until that guest taps "Hear Santa" (sound needs their tap anyway).
+let voiceOn = WATCH ? false : store.get(VKEY) !== "off";
+// Phones (iPhone especially) only play sound from an audio player the guest has tapped once,
+// so guests reuse ONE player and just swap the clip.
+const guestAudio = WATCH ? new Audio() : null;
 const slug = w => w.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 const clips = {};
 function clip(name) {
@@ -319,6 +324,7 @@ if (!WATCH) [...WORDS.map(slug), "bingo", "new-game"].forEach(clip);   // load t
 let playing = null;
 function play(name) {
   if (!voiceOn) return;
+  if (WATCH) { guestAudio.src = `audio/${name}.mp3`; guestAudio.play().catch(() => {}); return; }
   const a = clip(name);
   if (!a) return;                       // no clip for this one: stay quiet
   if (playing) { playing.pause(); }
@@ -328,13 +334,18 @@ function play(name) {
 function announce(w) { play(slug(w)); }
 
 function paintVoiceBtn() {
-  $("voiceBtn").textContent = voiceOn ? "🎅 Santa voice: On" : "🎅 Santa voice: Off";
+  $("voiceBtn").textContent = WATCH ? (voiceOn ? "🔊 Hear Santa: On" : "🔇 Hear Santa: Off")
+    : voiceOn ? "🎅 Santa voice: On" : "🎅 Santa voice: Off";
   $("voiceBtn").classList.toggle("off", !voiceOn);
 }
 $("voiceBtn").onclick = () => {
   voiceOn = !voiceOn;
-  store.set(VKEY, voiceOn ? "on" : "off");
+  if (!WATCH) store.set(VKEY, voiceOn ? "on" : "off");
   if (!voiceOn && playing) playing.pause();
+  if (WATCH) {
+    if (!voiceOn) guestAudio.pause();
+    else { const last = called[called.length - 1]; play(last ? slug(last) : "new-game"); }   // this tap unlocks sound + sound check
+  }
   paintVoiceBtn();
 };
 paintVoiceBtn();
@@ -371,7 +382,7 @@ render(false);
 
 function follow() {
   if (!DB_URL) { setLive("bad"); return; }
-  let cache = null;
+  let cache = null, loaded = false;
   const es = new EventSource(DB_URL + "/board/called.json");
   const apply = (path, data, merge) => {
     const parts = path.split("/").filter(Boolean);
@@ -385,7 +396,9 @@ function follow() {
     const list = Array.isArray(cache) ? cache : cache ? Object.keys(cache).sort((a, b) => a - b).map(k => cache[k]) : [];
     const next = list.filter(w => WORDS.includes(w));
     const changed = next[next.length - 1] !== called[called.length - 1];
-    called = next; render(changed);
+    const newCall = loaded && changed && next.length > called.length;   // not on first load, not on undo
+    called = next; render(changed); loaded = true;
+    if (newCall) announce(next[next.length - 1]);
   };
   es.addEventListener("put", e => { const m = JSON.parse(e.data); apply(m.path, m.data, false); show(); setLive("ok"); });
   es.addEventListener("patch", e => { const m = JSON.parse(e.data); apply(m.path, m.data, true); show(); setLive("ok"); });
