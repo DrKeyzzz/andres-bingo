@@ -176,7 +176,6 @@
     <button id="bingoBtn">⭐ BINGO!</button>
     <button id="newBtn">New game</button>
     <button id="voiceBtn">🎅 Santa voice: On</button>
-    <select id="voicePick" title="Pick the voice"></select>
   </footer>
   <div class="knit"></div>
 
@@ -238,46 +237,32 @@ function render(animate) {
 
 function call(w) { called.push(w); save(); render(true); announce(w); }
 
-// ---- Santa voice (the device's built-in speech; works offline) ----
-const synth = window.speechSynthesis;
-const VKEY = "tinselBingo.voice.v1";
+// ---- Santa voice: recorded clips in audio/ (one per word, plus bingo and new game) ----
+const VKEY = "tinselBingo.santa.v2";
 const store = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} } };
-let voiceOn = store.get(VKEY + ".on") === "on";
-let voices = [];
-// Deep, warm English voices to try first, in order; falls back to any English voice.
-const PREFERRED = ["Ralph", "Fred", "Daniel", "Arthur", "Gordon", "Aaron", "Alex", "Rocko", "Reed",
-  "Google UK English Male", "Microsoft Guy", "Microsoft David"];
-const INTROS = ["Ho ho ho!", "Ho ho ho! Next up,", "Ho ho!", "Ho ho ho! Check your cards for", "Ho ho ho! Here comes"];
-
-function loadVoices() {
-  if (!synth) return;
-  voices = synth.getVoices().filter(v => /^en/i.test(v.lang));
-  const pick = $("voicePick");
-  if (!voices.length) { pick.style.display = "none"; return; }
-  pick.style.display = "";
-  const saved = store.get(VKEY + ".name");
-  let chosen = voices.find(v => v.name === saved);
-  if (!chosen) for (const p of PREFERRED) { chosen = voices.find(v => v.name.startsWith(p)); if (chosen) break; }
-  if (!chosen) chosen = voices[0];
-  pick.innerHTML = voices.map(v => `<option${v === chosen ? " selected" : ""}>${v.name}</option>`).join("");
+let voiceOn = store.get(VKEY) !== "off";
+const slug = w => w.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+const clips = {};
+function clip(name) {
+  if (!(name in clips)) {
+    const a = new Audio(`audio/${name}.mp3`);
+    a.preload = "auto";
+    a.addEventListener("error", () => { clips[name] = null; });
+    clips[name] = a;
+  }
+  return clips[name];
 }
-function currentVoice() { return voices.find(v => v.name === $("voicePick").value); }
-
-function say(text, opts = {}) {
-  if (!synth || !voiceOn) return;
-  const u = new SpeechSynthesisUtterance(text);
-  const v = currentVoice(); if (v) { u.voice = v; u.lang = v.lang; }
-  u.pitch = opts.pitch ?? 0.45;   // low and jolly
-  u.rate = opts.rate ?? 0.82;     // slow, like a storyteller
-  u.volume = 1;
-  synth.speak(u);
+[...WORDS.map(slug), "bingo", "new-game"].forEach(clip);   // load them all up front
+let playing = null;
+function play(name) {
+  if (!voiceOn) return;
+  const a = clip(name);
+  if (!a) return;                       // no clip for this one: stay quiet
+  if (playing) { playing.pause(); }
+  a.currentTime = 0; playing = a;
+  a.play().catch(() => {});
 }
-function announce(w) {
-  if (!synth || !voiceOn) return;
-  synth.cancel();
-  say(`${INTROS[Math.floor(Math.random() * INTROS.length)]} ${w}!`);
-  say(w, { rate: 0.75 });          // callers say it twice
-}
+function announce(w) { play(slug(w)); }
 
 function paintVoiceBtn() {
   $("voiceBtn").textContent = voiceOn ? "🎅 Santa voice: On" : "🎅 Santa voice: Off";
@@ -285,16 +270,10 @@ function paintVoiceBtn() {
 }
 $("voiceBtn").onclick = () => {
   voiceOn = !voiceOn;
-  store.set(VKEY + ".on", voiceOn ? "on" : "off");
+  store.set(VKEY, voiceOn ? "on" : "off");
+  if (!voiceOn && playing) playing.pause();
   paintVoiceBtn();
-  if (voiceOn) say("Ho ho ho! Merry Christmas!"); else if (synth) synth.cancel();
 };
-$("voicePick").onchange = () => {
-  store.set(VKEY + ".name", $("voicePick").value);
-  synth.cancel(); say("Ho ho ho! Merry Christmas!");
-};
-if (synth) { loadVoices(); synth.onvoiceschanged = loadVoices; }
-else { $("voiceBtn").style.display = "none"; $("voicePick").style.display = "none"; }
 paintVoiceBtn();
 
 function tap(w) {
@@ -317,11 +296,10 @@ $("undoBtn").onclick = () => {
   if (!called.length) return;
   ask(`Undo “${called[called.length - 1]}”?`, () => { called.pop(); save(); render(false); });
 };
-$("newBtn").onclick = () => ask("Start a new game? This clears the board.", () => { called = []; save(); render(false); });
+$("newBtn").onclick = () => ask("Start a new game? This clears the board.", () => { called = []; save(); render(false); play("new-game"); });
 $("bingoBtn").onclick = () => {
   $("bingoFlash").classList.add("show");
-  if (synth) synth.cancel();
-  say("Ho ho ho! We have a BINGO! Let's check that card!", { rate: 0.9 });
+  play("bingo");
 };
 $("bingoFlash").onclick = () => $("bingoFlash").classList.remove("show");
 
