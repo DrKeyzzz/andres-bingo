@@ -143,6 +143,31 @@
     footer select { max-width: 30vw; font-size: 1.5vh; }
   }
 
+  /* Phones (guests scanning the QR code): 4 columns, page scrolls */
+  @media (max-width: 600px) {
+    html, body { height: auto; overflow-x: hidden; overflow-y: auto; }
+    body { min-height: 100vh; }
+    header { padding: 2.5vw 3vw 2vw; }
+    header .venue { font-size: 2.6vw; letter-spacing: .2em; }
+    header h1 { font-size: 8.6vw; }
+    header .tag { font-size: 2.5vw; letter-spacing: .12em; }
+    main { display: block; padding: 2vw 3vw; }
+    .now { padding: 3vw 4vw; margin-bottom: 3vw; border-width: 2px; border-radius: 4vw; }
+    .label { font-size: 3vw; }
+    #current { font-size: 10vw; min-height: 24vw; padding: 2vw 0; }
+    #current.empty { font-size: 6vw; }
+    .count { font-size: 4vw; margin-bottom: 2vw; }
+    .count b { font-size: 5.5vw; }
+    #recent { flex-direction: row; flex-wrap: wrap; gap: 1.5vw; }
+    #recent li { font-size: 3.4vw; padding: 1.2vw 2.4vw; border-left-width: 1vw; border-radius: 1.5vw; }
+    .board { grid-template-columns: repeat(4, 1fr); grid-template-rows: none; grid-auto-rows: 13vw; gap: 1.6vw; }
+    .tile { font-size: 3.2vw; border-radius: 2vw; padding: .5vw; }
+    footer { flex-wrap: wrap; gap: 2vw; padding: 2vw 3vw 4vw; }
+    footer button { font-size: 3.4vw; padding: 2vw 4vw; white-space: nowrap; }
+    .knit { height: 2.4vw; }
+    #live { font-size: 2.8vw; top: 1vw; right: 2vw; }
+  }
+
   #live { position: absolute; top: 1.6vh; right: 1.6vw; font-size: 1.5vh; font-weight: 700; color: var(--gold-soft); letter-spacing: .05em; }
   #live:empty { display: none; }
   #live[data-state="ok"] { color: #8fe3a0; }
