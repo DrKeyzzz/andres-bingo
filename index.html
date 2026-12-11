@@ -309,6 +309,16 @@ let voiceOn = WATCH ? false : store.get(VKEY) !== "off";
 // Phones (iPhone especially) only play sound from an audio player the guest has tapped once,
 // so guests reuse ONE player and just swap the clip.
 const guestAudio = WATCH ? new Audio() : null;
+// When a guest turns Santa on, download every clip into the phone's memory (about 2 MB) so a new call
+// plays the moment it arrives instead of waiting to fetch its clip first.
+const guestClips = {};
+let guestLoading = false;
+function loadGuestClips() {
+  if (guestLoading) return; guestLoading = true;
+  [...WORDS.map(slug), "bingo", "new-game"].forEach(n =>
+    fetch(`audio/${n}.mp3`).then(r => r.ok ? r.blob() : null)
+      .then(b => { if (b) guestClips[n] = URL.createObjectURL(b); }).catch(() => {}));
+}
 const slug = w => w.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 const clips = {};
 function clip(name) {
@@ -324,7 +334,7 @@ if (!WATCH) [...WORDS.map(slug), "bingo", "new-game"].forEach(clip);   // load t
 let playing = null;
 function play(name) {
   if (!voiceOn) return;
-  if (WATCH) { guestAudio.src = `audio/${name}.mp3`; guestAudio.play().catch(() => {}); return; }
+  if (WATCH) { guestAudio.src = guestClips[name] || `audio/${name}.mp3`; guestAudio.play().catch(() => {}); return; }
   const a = clip(name);
   if (!a) return;                       // no clip for this one: stay quiet
   if (playing) { playing.pause(); }
@@ -344,7 +354,7 @@ $("voiceBtn").onclick = () => {
   if (!voiceOn && playing) playing.pause();
   if (WATCH) {
     if (!voiceOn) guestAudio.pause();
-    else { const last = called[called.length - 1]; play(last ? slug(last) : "new-game"); }   // this tap unlocks sound + sound check
+    else { loadGuestClips(); const last = called[called.length - 1]; play(last ? slug(last) : "new-game"); }   // this tap unlocks sound + sound check
   }
   paintVoiceBtn();
 };
